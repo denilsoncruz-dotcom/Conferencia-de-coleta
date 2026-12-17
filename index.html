@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferência de Volumes</title>
+<style>
+:root{font-family:Arial, sans-serif;color:#172033;background:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;padding:22px}.app{max-width:1100px;margin:auto}
+header{background:#152b4a;color:white;padding:22px 26px;border-radius:14px;margin-bottom:18px}
+h1{margin:0 0 6px;font-size:25px}header p{margin:0;color:#d7e3f4}
+.card{background:white;border:1px solid #e1e7f0;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 8px #1720330a}
+h2{font-size:18px;margin:0 0 14px}.muted{color:#64748b;font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+input,button,textarea{font:inherit;border-radius:8px;padding:11px;border:1px solid #cbd5e1}
+input:focus,textarea:focus{outline:2px solid #93c5fd;border-color:#3b82f6}
+button{border:0;cursor:pointer;font-weight:700;background:#e2e8f0;color:#172033}
+button.primary{background:#1763c6;color:white}button.success{background:#15803d;color:white}button.danger{background:#b91c1c;color:white}
+button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px;border-bottom:1px solid #e5eaf1}
+th{font-size:12px;color:#64748b;text-transform:uppercase}
+td input{width:100%;padding:8px}.table-wrap{overflow:auto}
+.scanbox{display:grid;grid-template-columns:1fr auto;gap:10px}
+.selected-order{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 15px;margin:14px 0 10px}
+.selected-order strong{font-size:20px;color:#1d4ed8}
+.history-list{max-height:280px;overflow:auto}
+.history-item{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:10px;border-bottom:1px solid #e5eaf1}
+.history-item:last-child{border-bottom:0}.history-item .time{font-size:12px;color:#64748b}
+.history-item .vol{font-weight:bold;font-family:Consolas,monospace}
+.history-empty{color:#64748b;padding:14px;text-align:center}
+#scanInput{font-size:20px;padding:15px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.stat{background:#f8fafc;padding:13px;border-radius:9px}.stat strong{display:block;font-size:23px;margin-top:4px}
+.status{padding:4px 8px;border-radius:20px;font-size:12px;font-weight:bold}
+.ok{background:#dcfce7;color:#166534}.bad{background:#fee2e2;color:#991b1b}.warn{background:#fef3c7;color:#92400e}
+tr.good{background:#f0fdf4}tr.error{background:#fff1f2}
+#feedback{min-height:22px;font-weight:bold;margin-top:9px}
+.hidden{display:none!important}
+.modal-backdrop{position:fixed;inset:0;background:#0f172a99;display:flex;align-items:center;justify-content:center;padding:16px;z-index:1000}
+.modal{background:#fff;border-radius:14px;padding:22px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 20px 60px #0004}
+.modal h2{margin-bottom:8px}.modal .field{display:grid;gap:6px;margin:14px 0}.modal input,.modal select{width:100%}
+.modal-note{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:12px;border-radius:9px;margin:12px 0}
+.order-group{border:1px solid #e2e8f0;border-radius:9px;margin:8px 0;overflow:hidden}
+.order-group-head{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;background:#f8fafc;font-weight:bold}
+.order-group-body{padding:4px 12px}
+.history-item{grid-template-columns:1fr auto auto}
+.history-volume-list{display:flex;flex-wrap:wrap;gap:7px;padding:8px 0}
+.history-chip{font-family:Consolas,monospace;background:#f1f5f9;border-radius:6px;padding:5px 8px;font-size:13px}
+.history-chip.rejected{background:#fee2e2;color:#991b1b}
+.history-chip.accepted{background:#dcfce7;color:#166534}
+.pending-row{background:#fff7ed}.done-row{background:#f0fdf4}
+@media(max-width:650px){body{padding:10px}.grid,.stats{grid-template-columns:1fr 1fr}.scanbox{grid-template-columns:1fr}h1{font-size:21px}}
+.xl-wrap{max-height:420px;overflow:auto;border:1px solid #b7c0cc;margin-top:12px}
+.xl{table-layout:fixed;font-family:Calibri,Arial,sans-serif}
+.xl th,.xl td{border:1px solid #cfd6df;padding:0;height:30px}
+.xl th{background:#e9edf2;text-align:center;position:sticky;top:0;text-transform:none;font-size:13px;color:#334155;z-index:1}
+.xl .n{width:46px;background:#e9edf2;text-align:center;font-size:12px;color:#475569}
+.xl td input{border:0;border-radius:0;padding:5px 8px;height:30px;display:block}
+.xl td input:focus{outline:2px solid #15803d;outline-offset:-2px}
+.xl tr.bad-row td input{background:#fee2e2}
+.history-chip.cancelled{background:#e2e8f0;color:#64748b;text-decoration:line-through}
+.order-group.cancelled{border-style:dashed}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>Conferência de Volumes</h1><p>Leia o pedido e, em seguida, o código do volume. A ordem dos volumes não importa.</p></header>
+
+<section class="card" id="setup">
+<h2>1. Assistente: montar a lista</h2>
+<p class="muted">Digite como no Excel, ou copie as duas colunas e cole em qualquer célula. Enter desce e as setas mudam de linha.</p>
+<div class="xl-wrap"><table class="xl"><thead><tr><th class="n"></th><th>A · PEDIDO WIS</th><th>B · VOLUMES</th></tr></thead><tbody id="grid"></tbody></table></div>
+<p id="gridTotal" class="muted"></p>
+<div class="actions"><button id="sendBtn" class="success">Enviar para conferência</button><button id="startBtn">Conferir neste computador</button><button id="addRowsBtn">+ 10 linhas</button><button id="clearBtn">Limpar lista</button></div>
+<div id="sendMsg" aria-live="polite" style="margin-top:10px;font-weight:bold;color:#15803d"></div>
+</section>
+
+<section class="card hidden" id="scanner">
+<h2>2. Bipagem</h2>
+<div class="stats">
+ <div class="stat">Pedidos previstos<strong id="sOrders">0</strong><button id="viewOrdersBtn" type="button" style="margin-top:8px;padding:6px 9px">⌕ Ver pedidos</button></div>
+ <div class="stat">Volumes previstos<strong id="sExpected">0</strong></div>
+ <div class="stat">Volumes bipados<strong id="sScanned">0</strong></div>
+ <div class="stat">Pedidos completos<strong id="sComplete">0</strong></div>
+</div>
+<p class="muted" style="margin-top:16px">Bipe o pedido uma vez e depois todos os seus volumes (ex.: <b>1;4</b>, <b>2;4</b>, <b>3;4</b>, <b>4;4</b>). O pedido permanece selecionado até completar os volumes previstos. O leitor pode enviar Enter ou Tab; se não enviar, o sistema aguarda a leitura terminar antes de registrar automaticamente.</p>
+<div class="selected-order">PEDIDO SELECIONADO<br><strong id="currentOrder">Nenhum — bipe um pedido</strong></div>
+<div class="scanbox"><input id="scanInput" autocomplete="off" placeholder="Bipe o pedido ou o volume…"><button class="primary" id="manualScan">Registrar leitura</button></div>
+<div id="feedback" aria-live="polite"></div>
+<div class="actions"><button id="finishBtn" class="success">Finalizar conferência</button><button id="adjustBtn">Ajustar volume do pedido</button><button id="cancelBtn">Voltar aos pedidos</button></div>
+<section style="margin-top:22px"><h2>Últimas leituras</h2><p class="muted">Acompanhe os últimos pedidos e volumes registrados. As leituras mais recentes aparecem primeiro.</p><div class="card history-list" id="historyList"><div class="history-empty">Nenhuma leitura registrada ainda.</div></div></section>
+</section>
+
+<section class="card hidden" id="results">
+<h2>3. Resultado da conferência</h2>
+<div class="stats">
+ <div class="stat">Pedidos corretos<strong id="rGood">0</strong></div>
+ <div class="stat">Pedidos com divergência<strong id="rBad">0</strong></div>
+ <div class="stat">Volumes faltando<strong id="rMissing">0</strong></div>
+ <div class="stat">Leituras recusadas/excedentes<strong id="rExtra">0</strong></div>
+</div>
+<p class="muted" style="margin-top:14px">Pedidos em ordem crescente. Verde = quantidade conferida corretamente. Vermelho = faltas, volumes extras, duplicados ou divergência no total informado.</p>
+<div class="table-wrap"><table><thead><tr><th>Pedido</th><th>Previstos</th><th>Bipados</th><th>Faltando</th><th>Volumes lidos</th><th>Volumes recusados / fora do pedido</th><th>Status</th></tr></thead><tbody id="resultRows"></tbody></table></div>
+<div id="collectionSummary" class="card hidden" style="background:#f8fafc"></div>
+<div class="actions"><button id="adjustResultBtn">Ajustar volume do pedido</button><button id="registerCollectionBtn" class="success">Registrar coleta</button><button id="csvBtn" class="primary">Exportar resultado CSV</button><button id="newBtn">Nova conferência</button></div>
+</section>
+</div>
+
+<div id="ordersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ordersTitle">
+ <div class="modal">
+  <h2 id="ordersTitle">Acompanhamento dos pedidos</h2>
+  <p class="muted">Confira quantos pedidos já foram concluídos e quais ainda estão pendentes.</p>
+  <div class="stats" style="grid-template-columns:repeat(3,1fr)">
+   <div class="stat">Total<strong id="listTotal">0</strong></div>
+   <div class="stat">Conferidos<strong id="listDone">0</strong></div>
+   <div class="stat">Pendentes<strong id="listPending">0</strong></div>
+  </div>
+  <div class="table-wrap" style="max-height:55vh;overflow:auto;margin-top:12px">
+   <table><thead><tr><th>Pedido</th><th>Volumes</th><th>Status</th></tr></thead><tbody id="ordersListRows"></tbody></table>
+  </div>
+  <div class="actions"><button id="closeOrdersBtn" class="primary">Fechar</button></div>
+ </div>
+</div>
+
+<div id="adjustModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="adjustTitle">
+ <div class="modal">
+  <h2 id="adjustTitle">Ajustar quantidade de volumes</h2>
+  <p>Selecione o pedido cuja quantidade física está diferente da quantidade informada.</p>
+  <div class="field"><label for="adjustOrder"><b>Pedido</b></label><select id="adjustOrder"></select></div>
+  <div class="field"><label for="adjustQty"><b>Nova quantidade total de volumes</b></label><input id="adjustQty" type="number" min="1" step="1" placeholder="Ex.: 29"></div>
+  <div class="field"><label for="adjustReason"><b>Motivo do ajuste (obrigatório)</b></label><textarea id="adjustReason" rows="3" style="width:100%" placeholder="Ex.: fornecedor enviou 1 volume a mais"></textarea></div>
+  <div id="adjustWarning" class="modal-note">Atenção: faça este ajuste antes de iniciar a bipagem do pedido, após conferir fisicamente a quantidade. A alteração atualiza o total esperado e depois você pode bipar o pedido normalmente.</div>
+  <div class="actions"><button id="confirmAdjustBtn" class="success">Sim, confirmar alteração</button><button id="cancelAdjustBtn">Voltar</button></div>
+ </div>
+</div>
+
+<div id="collectionModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="collectionTitle">
+ <div class="modal">
+  <h2 id="collectionTitle">Registrar coleta</h2>
+  <p>Informe os dados para deixar a coleta identificada no resultado.</p>
+  <div class="field"><label for="collectorName"><b>Nome de quem realizou a coleta</b></label><input id="collectorName" type="text" placeholder="Nome completo"></div>
+  <div class="field"><label for="collectionDate"><b>Data da coleta</b></label><input id="collectionDate" type="date"></div>
+  <div class="field"><label for="supplierName"><b>Fornecedor</b></label><input id="supplierName" type="text" placeholder="Nome do fornecedor"></div>
+  <div class="actions"><button id="saveCollectionBtn" class="success">Salvar registro</button><button id="cancelCollectionBtn">Voltar</button></div>
+ </div>
+</div>
+<script type="application/json" id="carga"></script>
+<script>
+const ORIGINAL='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const $=id=>document.getElementById(id);
+let expected=new Map(), scans=new Map(), current=null, pending=false, extras=0, finished=false, history=[], rejectedReads=[], collectionData=null, adjustmentLog=[];
+function addRows(n){
+ for(let i=0;i<n;i++){
+  const tr=document.createElement('tr');
+  tr.innerHTML=`<td class="n">${$('grid').rows.length+1}</td><td><input aria-label="Pedido" autocomplete="off"></td><td><input aria-label="Volumes" inputmode="numeric" autocomplete="off"></td>`;
+  $('grid').appendChild(tr);
+ }
+}
+function cell(r,c){return $('grid').rows[r].cells[c+1].firstChild;}
+function position(el){const td=el.parentNode;return [td.parentNode.sectionRowIndex,td.cellIndex-1];}
+function gridTotal(){
+ let p=0,v=0;
+ [...$('grid').rows].forEach((tr,r)=>{tr.classList.remove('bad-row');if(cell(r,0).value.trim()){p++;v+=Number(cell(r,1).value)||0;}});
+ $('gridTotal').textContent=p+' pedidos · '+v+' volumes';$('sendMsg').textContent='';
+}
+function resetGrid(){$('grid').innerHTML='';addRows(15);gridTotal();}
+$('grid').addEventListener('input',gridTotal);
+$('grid').addEventListener('paste',e=>{
+ const text=e.clipboardData.getData('text').replace(/[\r\n]+$/,'');
+ if(!/[\t\n;]/.test(text))return;
+ e.preventDefault();
+ let lines=text.split(/\r?\n/).map(l=>l.split(/\t|;/));
+ if(/PEDIDO|VOLUME/i.test(lines[0].join(' ')))lines.shift();
+ const [r,c]=position(e.target);
+ addRows(Math.max(0,r+lines.length+1-$('grid').rows.length));
+ lines.forEach((cols,i)=>cols.slice(0,2-c).forEach((v,j)=>cell(r+i,c+j).value=v.trim().replace(/^"|"$/g,'')));
+ gridTotal();
+});
+$('grid').addEventListener('keydown',e=>{
+ const step={Enter:1,ArrowDown:1,ArrowUp:-1}[e.key];if(!step)return;
+ e.preventDefault();
+ const [r,c]=position(e.target),next=r+step;if(next<0)return;
+ if(next>=$('grid').rows.length)addRows(1);
+ cell(next,c).focus();
+});
+function getSetup(){
+ const map=new Map(),invalid=[];
+ [...$('grid').rows].forEach((tr,i)=>{
+  const order=cell(i,0).value.trim(),q=cell(i,1).value.trim();
+  tr.classList.remove('bad-row');
+  if(!order&&!q)return;
+  if(!order||!/^\d+$/.test(q)||Number(q)<1||map.has(order)){invalid.push(i+1);tr.classList.add('bad-row');return;}
+  map.set(order,Number(q));
+ });
+ if(invalid.length)throw Error('Confira as linhas '+invalid.join(', ')+' (em vermelho): falta pedido ou quantidade válida, ou o pedido está repetido.');
+ if(!map.size)throw Error('Preencha pelo menos um pedido com a quantidade de volumes.');
+ return map;
+}
+function sendToCheck(){
+ let map;try{map=getSetup();}catch(e){alert(e.message);return;}
+ const now=new Date(),pad=n=>String(n).padStart(2,'0');
+ const data=JSON.stringify({sentAt:now.toLocaleString('pt-BR'),orders:[...map]}).replace(/</g,'\\u003c');
+ const page=ORIGINAL.replace(/(id="carga">)/,(m)=>m+data);
+ const name=`conferencia_${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}h${pad(now.getMinutes())}.html`;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}));a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ $('sendMsg').textContent='Arquivo '+name+' baixado. Envie esse arquivo ao conferente.';
+}
+function updateStats(){
+ $('sOrders').textContent=expected.size;
+ $('sExpected').textContent=[...expected.values()].reduce((a,b)=>a+b,0);
+ $('sScanned').textContent=[...scans.values()].reduce((a,a2)=>a+a2.volumes.size,0);
+ $('sComplete').textContent=[...scans].filter(([o,s])=>s.volumes.size===expected.get(o)&&!s.duplicates.length&&!s.wrongVolumes.length&&!s.invalid.length&&!s.mismatch&&!rejectedReads.some(r=>r.order===o&&!r.resolved)).length;
+ $('currentOrder').textContent=current ? current+' — '+scans.get(current).volumes.size+'/'+expected.get(current)+' volumes' : 'Nenhum — bipe um pedido';
+}
+function feedback(msg,type=''){
+ $('feedback').textContent=msg;$('feedback').style.color=type==='bad'?'#b91c1c':type==='ok'?'#15803d':'#92400e';
+}
+function start(list){
+ try{expected=list instanceof Map?list:getSetup();scans=new Map([...expected.keys()].map(o=>[o,{volumes:new Set(),duplicates:[],wrongVolumes:[],mismatch:false,invalid:[]} ]));current=null;pending=false;extras=0;finished=false;history=[];rejectedReads=[];collectionData=null;adjustmentLog=[];renderHistory();$('collectionSummary').classList.add('hidden');
+ $('setup').classList.add('hidden');$('results').classList.add('hidden');$('scanner').classList.remove('hidden');feedback('Conferência iniciada. Bipar primeiro o pedido.','ok');updateStats();$('scanInput').focus();
+ }catch(e){alert(e.message)}
+}
+function addHistory(order, volume, status){
+ history.push({order:String(order),volume:String(volume),status,time:new Date().toLocaleTimeString('pt-BR')});
+ renderHistory();
+}
+function rejectRead(order, code, reason){
+ rejectedReads.push({order:String(order||'—'),code:String(code),reason:String(reason),resolved:false});
+ addHistory(order||'—',code,'bad');
+}
+function renderHistory(){
+ const box=$('historyList');if(!box)return;
+ if(!history.length){box.innerHTML='<div class="history-empty">Nenhuma leitura registrada ainda.</div>';return;}
+ const groups=new Map();
+ history.forEach(h=>{const k=h.order+'|'+(h.adj?adjustmentLog.indexOf(h.adj):'atual');if(!groups.has(k))groups.set(k,[]);groups.get(k).push(h);});
+ // Exibe todos os pedidos; dentro de cada pedido, volumes aceitos em ordem numérica.
+ // Os pedidos concluídos são destacados e continuam visíveis até o fim da conferência.
+ box.innerHTML=[...groups.values()].map(items=>{
+  const order=items[0].order,adj=items[0].adj;
+  if(adj)return `<div class="order-group cancelled"><div class="order-group-head"><span>Pedido ${escapeHtml(order)} <span class="status bad">CANCELADO (VOL. AJUSTADO)</span></span><span>${adj.oldQty} → ${adj.newQty} volumes</span></div><div class="order-group-body"><div class="history-volume-list">${items.filter(x=>x.status!=='new').map(x=>`<span class="history-chip cancelled">${escapeHtml(x.volume)}</span>`).join('')}</div><div class="muted" style="padding-bottom:8px">Motivo: ${escapeHtml(adj.reason)} (${escapeHtml(adj.time)})</div></div></div>`;
+  const isKnown=expected.has(order), s=isKnown?scans.get(order):null;
+  const isComplete=!!(s && s.volumes.size===expected.get(order));
+  const accepted=items.filter(x=>x.status==='ok').sort((a,b)=>{
+   const pa=parseVolumeCode(a.volume),pb=parseVolumeCode(b.volume);
+   if(pa&&pb)return pa[0]-pb[0];
+   if(pa)return -1;if(pb)return 1;return a.time.localeCompare(b.time);
+  });
+  const rejected=items.filter(x=>x.status!=='ok'&&x.status!=='new');
+  const ordered=[...accepted,...rejected];
+  const statusText=isComplete?'PEDIDO CONFERIDO':(isKnown?'EM CONFERÊNCIA':'LEITURA NÃO IDENTIFICADA');
+  const statusClass=isComplete?'ok':(isKnown?'warn':'bad');
+  return `<div class="order-group"><div class="order-group-head"><span>Pedido ${escapeHtml(order)} <span class="status ${statusClass}">${statusText}</span></span><span>${s?s.volumes.size+'/'+expected.get(order)+' volumes':''}</span></div><div class="order-group-body"><div class="history-volume-list">${ordered.map(h=>`<span class="history-chip ${h.status==='ok'?'accepted':'rejected'}" title="${escapeHtml(h.time)}">${escapeHtml(h.volume)}${h.status==='ok'?'':' — RECUSADO'}</span>`).join('')}</div></div></div>`;
+ }).join('');
+}
+function parseVolumeCode(raw){
+ // Leitores podem enviar separadores diferentes conforme o idioma/layout do teclado.
+ // Remove espaços e caracteres de controle e normaliza separadores comuns para ponto e vírgula.
+ const cleaned=String(raw).replace(/[\u0000-\u001f\u007f]/g,'').trim().replace(/\s+/g,'');
+ const normalized=cleaned.replace(/[：:，,／/\\|Çç]/g,';');
+ const match=normalized.match(/^(\d+);(\d+)$/);
+ return match ? [Number(match[1]),Number(match[2])] : null;
+}
+function allOrdersComplete(){
+ return expected.size>0 && [...expected.keys()].every(o=>{
+  const s=scans.get(o);
+  const hasUnresolvedReject=rejectedReads.some(r=>r.order===o&&!r.resolved);
+  return s.volumes.size===expected.get(o) && !s.duplicates.length && !s.wrongVolumes.length &&
+    !s.invalid.length && !s.mismatch && !hasUnresolvedReject;
+ });
+}
+function autoFinishIfComplete(){
+ if(!finished && allOrdersComplete() && !pending){
+  finished=true;renderResults();$('scanner').classList.add('hidden');$('results').classList.remove('hidden');
+ }
+}
+function processScan(){
+ if(finished)return;
+ // Padroniza a leitura recebida para exibir sempre o separador real do código (;).
+ // Em alguns layouts de teclado, o leitor transmite esse caractere como Ç.
+ const rawVal=$('scanInput').value.trim();$('scanInput').value='';if(!rawVal)return;
+ const val=rawVal.replace(/[：:，,／/\\|Çç]/g,';');
+ const volumeMatch=parseVolumeCode(val);
+ if(!current){
+  if(!expected.has(val)){feedback('Pedido '+val+' não está na lista prevista. Bipe um pedido cadastrado.','bad');return;}
+  current=val;pending=true;feedback('Pedido '+val+' selecionado. Agora bipe todos os volumes no formato número;total.','ok');updateStats();$('scanInput').focus();return;
+ }
+ if(volumeMatch){
+  const n=volumeMatch[0],total=volumeMatch[1],qty=expected.get(current),rec=scans.get(current);
+  if(n<1||total<1||n>total){rec.invalid.push(val);rejectRead(current,val,'Numeração inválida');feedback('LEITURA RECUSADA: '+val+' não é uma numeração válida. A tentativa ficará no resultado final.','bad');updateStats();$('scanInput').focus();return;}
+  if(total!==qty){rec.wrongVolumes.push(val);rejectRead(current,val,'Total do código '+total+' diferente do previsto '+qty);feedback('LEITURA RECUSADA: pedido '+current+' cadastrado com '+qty+' volumes, mas o código '+val+' informa '+total+'. A tentativa foi guardada no relatório final.','bad');updateStats();$('scanInput').focus();return;}
+  if(rec.volumes.has(n)){rec.duplicates.push(val);extras++;rejectRead(current,val,'Volume duplicado');feedback('VOLUME DUPLICADO: '+val+' já foi bipado para o pedido '+current+'. A tentativa ficará no resultado final.','bad');updateStats();$('scanInput').focus();return;}
+  rec.volumes.add(n);addHistory(current,val,'ok');
+  const completed=rec.volumes.size===qty;
+  feedback('Volume '+val+' registrado para o pedido '+current+'. '+rec.volumes.size+'/'+qty+' volumes.'+(completed?' Pedido completo! Agora bipe o próximo pedido.':''),'ok');
+  if(completed){current=null;pending=false;}else{pending=true;}
+  updateStats();if(completed){autoFinishIfComplete();}if(!finished)$('scanInput').focus();return;
+ }
+ if(expected.has(val)){
+  const previous=current;current=val;pending=true;
+  feedback('Pedido '+val+' selecionado. O pedido '+previous+' ficou com '+scans.get(previous).volumes.size+'/'+expected.get(previous)+' volumes e poderá ser retomado depois.','ok');
+  updateStats();$('scanInput').focus();return;
+ }
+ feedback('Código recebido, mas não reconhecido: ['+val+']. Confira se o leitor está enviando o conteúdo completo do código. Formato esperado: 1;4.','bad');rejectRead(current||'—',val,'Código não reconhecido');updateStats();$('scanInput').focus();
+}
+function finish(){
+ if(!confirm('Deseja realmente finalizar a conferência? Depois disso, as leituras serão encerradas e o resultado será exibido.'))return;
+ if(pending){feedback('Há um pedido selecionado sem leitura de volume. Leia o volume ou cancele a seleção antes de finalizar.','bad');return;}
+ finished=true;renderResults();$('scanner').classList.add('hidden');$('results').classList.remove('hidden');
+}
+function renderResults(){
+ const sorted=[...expected.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ let good=0,bad=0,missing=0,extra=0;$('resultRows').innerHTML='';
+ sorted.forEach(o=>{
+  const qty=expected.get(o),s=scans.get(o),nums=[...s.volumes].sort((a,b)=>a-b),miss=[];
+  for(let i=1;i<=qty;i++)if(!s.volumes.has(i))miss.push(i);
+  const hasRejected=rejectedReads.some(r=>r.order===o&&!r.resolved);
+  const isGood=miss.length===0&&!s.duplicates.length&&!s.wrongVolumes.length&&!s.mismatch&&!s.invalid.length&&!hasRejected;
+  if(isGood)good++;else bad++;missing+=miss.length;extra+=s.duplicates.length+s.wrongVolumes.length;
+  const tr=document.createElement('tr');tr.className=isGood?'good':'error';
+  const status=isGood?'<span class="status ok">CORRETO</span>':'<span class="status bad">DIVERGÊNCIA</span>';
+  const details=[...nums.map(n=>n+'/'+qty),...s.duplicates.map(v=>'DUPLICADO '+v)].join(', ')||'Nenhum';
+  const rejected=[...rejectedReads.filter(r=>r.order===o&&!r.resolved).map(r=>r.code+' ('+r.reason+')'),...s.wrongVolumes.map(v=>'TOTAL INCORRETO: '+v),...s.invalid.map(v=>'CÓDIGO INVÁLIDO: '+v)].join('; ') || '—';
+  const repairButton=isGood?'':`<button type="button" class="repair-btn" data-order="${escapeHtml(o)}">Rebipar pedido</button>`;
+  tr.innerHTML=`<td><b>${escapeHtml(o)}</b></td><td>${qty}</td><td>${nums.length}</td><td>${miss.length?miss.join(', '):'—'}</td><td>${escapeHtml(details)}</td><td>${escapeHtml(rejected)}</td><td>${status}${adjustmentLog.filter(a=>a.order===o).map(a=>`<div class="muted">Ajustado ${a.oldQty} → ${a.newQty}: ${escapeHtml(a.reason)}</div>`).join('')}<div style="margin-top:7px">${repairButton}</div></td>`;
+  $('resultRows').appendChild(tr);
+ });
+ $('rGood').textContent=good;$('rBad').textContent=bad;$('rMissing').textContent=missing;$('rExtra').textContent=extra;
+ $('resultRows').querySelectorAll('.repair-btn').forEach(btn=>btn.addEventListener('click',()=>repairOrder(btn.dataset.order)));
+ renderCollectionSummary();
+}
+function repairOrder(order){
+ if(!expected.has(order))return;
+ const previous=scans.get(order);
+ if(!confirm('Reiniciar a conferência do pedido '+order+'? Os volumes já bipados desse pedido serão zerados para você ler novamente.'))return;
+ // Mantém o histórico das tentativas anteriores, mas marca-as como resolvidas
+ // para que não deixem o pedido vermelho após uma nova conferência correta.
+ rejectedReads.forEach(r=>{if(r.order===order)r.resolved=true;});
+ scans.set(order,{volumes:new Set(),duplicates:[],wrongVolumes:[],mismatch:false,invalid:[]});
+ current=order;pending=true;finished=false;
+ $('results').classList.add('hidden');$('scanner').classList.remove('hidden');
+ feedback('Rebipagem iniciada para o pedido '+order+'. Leia novamente todos os volumes, de 1 a '+expected.get(order)+'.','ok');
+ updateStats();$('scanInput').focus();
+}
+function renderOrdersList(){
+ const sorted=[...expected.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ let done=0,pendingCount=0;$('ordersListRows').innerHTML='';
+ sorted.forEach(order=>{
+  const qty=expected.get(order),s=scans.get(order);
+  const clean=s.volumes.size===qty&&!s.duplicates.length&&!s.wrongVolumes.length&&!s.invalid.length&&!s.mismatch&&!rejectedReads.some(r=>r.order===order&&!r.resolved);
+  if(clean)done++;else pendingCount++;
+  const tr=document.createElement('tr');tr.className=clean?'done-row':'pending-row';
+  tr.innerHTML=`<td><b>${escapeHtml(order)}</b></td><td>${s.volumes.size}/${qty}</td><td><span class="status ${clean?'ok':'warn'}">${clean?'PEDIDO CONFERIDO':'PENDENTE DE CONFERÊNCIA'}</span></td>`;
+  $('ordersListRows').appendChild(tr);
+ });
+ $('listTotal').textContent=expected.size;$('listDone').textContent=done;$('listPending').textContent=pendingCount;
+}
+function openOrdersModal(){renderOrdersList();$('ordersModal').classList.remove('hidden');}
+function openAdjustModal(){
+ const sel=$('adjustOrder');sel.innerHTML='';
+ [...expected.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(o=>{
+  const opt=document.createElement('option');opt.value=o;opt.textContent=o+' — atual: '+expected.get(o)+' volumes';sel.appendChild(opt);
+ });
+ if(current && expected.has(current))sel.value=current;
+ $('adjustQty').value=expected.get(sel.value)||'';
+ $('adjustWarning').textContent='Se este pedido já teve leituras, elas serão canceladas e todos os volumes deverão ser bipados novamente com a nova quantidade.';
+ $('adjustReason').value='';$('confirmAdjustBtn').disabled=true;
+ $('adjustModal').classList.remove('hidden');
+}
+function confirmVolumeAdjustment(){
+ const order=$('adjustOrder').value,newQty=Number($('adjustQty').value),reason=$('adjustReason').value.trim();
+ if(!expected.has(order)||!Number.isInteger(newQty)||newQty<1){alert('Informe uma quantidade inteira maior que zero.');return;}
+ if(!reason){alert('Informe o motivo do ajuste.');return;}
+ const oldQty=expected.get(order);
+ if(oldQty===newQty){alert('A nova quantidade é igual à atual.');return;}
+ if(!confirm('Alterar o pedido '+order+' de '+oldQty+' para '+newQty+' volumes? As leituras já feitas desse pedido serão canceladas.'))return;
+ const wasResults=!$('results').classList.contains('hidden');
+ const adj={order,oldQty,newQty,reason,time:new Date().toLocaleString('pt-BR'),cancelled:[]};
+ const previous=history.filter(x=>x.order===order&&!x.adj);
+ previous.forEach(x=>{x.adj=adj;if(x.status==='ok')adj.cancelled.push(x.volume);});
+ rejectedReads.forEach(r=>{if(r.order===order)r.resolved=true;});
+ scans.set(order,{volumes:new Set(),duplicates:[],wrongVolumes:[],mismatch:false,invalid:[]});
+ expected.set(order,newQty);adjustmentLog.push(adj);
+ $('adjustModal').classList.add('hidden');
+ if(previous.length){
+  history.push({order,volume:'',status:'new',time:adj.time});
+  current=order;pending=true;finished=false;
+  $('results').classList.add('hidden');$('scanner').classList.remove('hidden');
+  feedback('Pedido '+order+' ajustado para '+newQty+' volumes. Bipe novamente os volumes de 1 a '+newQty+'.','ok');
+ }else{
+  feedback('Pedido '+order+' alterado de '+oldQty+' para '+newQty+' volumes.','ok');
+  if(wasResults)renderResults();
+ }
+ updateStats();renderHistory();
+ if(!$('scanner').classList.contains('hidden'))$('scanInput').focus();
+}
+function openCollectionModal(){
+ const today=new Date();const localDate=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+ $('collectionDate').value=collectionData?.date||localDate;
+ $('collectorName').value=collectionData?.collector||'';
+ $('supplierName').value=collectionData?.supplier||'';
+ $('collectionModal').classList.remove('hidden');
+}
+function saveCollection(){
+ const collector=$('collectorName').value.trim(),date=$('collectionDate').value,supplier=$('supplierName').value.trim();
+ if(!collector||!date||!supplier){alert('Preencha o nome de quem realizou a coleta, a data e o fornecedor.');return;}
+ collectionData={collector,date,supplier,savedAt:new Date().toLocaleString('pt-BR')};
+ try{localStorage.setItem('registro_coleta_conferencia',JSON.stringify(collectionData));}catch(e){}
+ $('collectionModal').classList.add('hidden');renderCollectionSummary();
+}
+function renderCollectionSummary(){
+ const box=$('collectionSummary');if(!collectionData){box.classList.add('hidden');return;}
+ box.classList.remove('hidden');
+ const dateParts=collectionData.date.split('-');const date=dateParts.length===3?dateParts.reverse().join('/') : collectionData.date;
+ box.innerHTML=`<b>Coleta registrada</b><p style="margin:8px 0 0">Responsável: ${escapeHtml(collectionData.collector)}<br>Data da coleta: ${escapeHtml(date)}<br>Fornecedor: ${escapeHtml(collectionData.supplier)}</p><span class="muted">Registro salvo neste navegador.</span>`;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('clearBtn').onclick=()=>{if(confirm('Limpar toda a lista?'))resetGrid();};$('addRowsBtn').onclick=()=>addRows(10);$('sendBtn').onclick=sendToCheck;$('startBtn').onclick=()=>start();$('manualScan').onclick=processScan;
+// Compatibilidade com leitores USB/Bluetooth que funcionam como teclado (HID).
+// Aceita Enter ou Tab como sufixo e também leitores sem sufixo, detectando a sequência rápida.
+let scanStartedAt=0, scanLastAt=0, scanKeyCount=0, scanAutoTimer=null, processingScan=false;
+const scanField=$('scanInput');
+
+// Alguns leitores podem enviar Ctrl+J como sufixo; no Chrome isso abre Downloads.
+// Bloqueia esse atalho durante a conferência e mantém o foco no campo de bipagem.
+document.addEventListener('keydown',e=>{
+ if(!$('scanner').classList.contains('hidden') && !finished &&
+    (e.ctrlKey || e.metaKey) && String(e.key).toLowerCase()==='j'){
+  e.preventDefault();
+  e.stopPropagation();
+  if(typeof e.stopImmediatePropagation==='function')e.stopImmediatePropagation();
+  scanField.focus();
+  feedback('Atalho Ctrl+J bloqueado durante a conferência. Configure o leitor para enviar Enter ao final da leitura.','bad');
+ }
+},true);
+
+function resetScanTiming(){scanStartedAt=0;scanLastAt=0;scanKeyCount=0;if(scanAutoTimer){clearTimeout(scanAutoTimer);scanAutoTimer=null;}}
+function submitReaderScan(){
+ if(processingScan || !scanField.value.trim())return;
+ processingScan=true;resetScanTiming();processScan();processingScan=false;
+ scanField.focus();
+}
+scanField.addEventListener('keydown',e=>{
+ if(e.key==='Enter'||e.key==='Tab'){
+  e.preventDefault();submitReaderScan();return;
+ }
+ if(e.key.length===1){
+  const now=performance.now();
+  if(!scanStartedAt)scanStartedAt=now;
+  scanLastAt=now;scanKeyCount++;
+  if(scanAutoTimer)clearTimeout(scanAutoTimer);
+  scanAutoTimer=setTimeout(()=>{
+   const elapsed=scanLastAt-scanStartedAt;
+   const intervaloMedio=scanKeyCount>1?elapsed/(scanKeyCount-1):Infinity;
+   // Só envia automaticamente quando a sequência for realmente muito rápida,
+   // característica de leitor HID. Digitação manual fica aguardando o botão/Enter.
+   if(scanKeyCount>=3 && elapsed<=350 && intervaloMedio<=80)submitReaderScan();
+   else resetScanTiming();
+  },900);
+ }
+});
+// Se o foco sair do campo por um clique acidental, devolve o foco ao leitor.
+document.addEventListener('click',e=>{
+ if(!$('scanner').classList.contains('hidden') && !finished && !e.target.closest('button,textarea,input,select,.modal-backdrop')){
+  setTimeout(()=>scanField.focus(),0);
+ }
+});
+// Ao voltar para a aba/janela, deixa o campo pronto para a próxima leitura.
+window.addEventListener('focus',()=>{
+ if(!$('scanner').classList.contains('hidden') && !finished)scanField.focus();
+});
+$('viewOrdersBtn').onclick=openOrdersModal;
+$('closeOrdersBtn').onclick=()=>$('ordersModal').classList.add('hidden');
+$('adjustBtn').onclick=openAdjustModal;$('adjustResultBtn').onclick=openAdjustModal;
+$('confirmAdjustBtn').onclick=confirmVolumeAdjustment;$('adjustReason').oninput=()=>$('confirmAdjustBtn').disabled=!$('adjustReason').value.trim();$('cancelAdjustBtn').onclick=()=>$('adjustModal').classList.add('hidden');
+$('registerCollectionBtn').onclick=openCollectionModal;$('saveCollectionBtn').onclick=saveCollection;$('cancelCollectionBtn').onclick=()=>$('collectionModal').classList.add('hidden');
+try{const saved=localStorage.getItem('registro_coleta_conferencia');if(saved)collectionData=JSON.parse(saved);}catch(e){}
+$('finishBtn').onclick=finish;
+$('cancelBtn').onclick=()=>{if(confirm('Voltar para a lista? As leituras desta sessão serão descartadas.')){$('scanner').classList.add('hidden');$('setup').classList.remove('hidden');}};
+$('newBtn').onclick=()=>{if(confirm('Iniciar uma nova conferência? O resultado atual será fechado.')){expected.clear();scans.clear();$('resultRows').innerHTML='';$('results').classList.add('hidden');$('setup').classList.remove('hidden');resetGrid();history=[];rejectedReads=[];adjustmentLog=[];collectionData=null;renderHistory();$('collectionSummary').classList.add('hidden');}};
+function buildCsv(){
+ const rows=[['Pedido','Previstos','Bipados','Faltando','Volumes únicos','Duplicados','Volumes recusados / fora do pedido','Divergência total','Status','Observação']];
+ [...expected.keys()].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).forEach(o=>{
+  const q=expected.get(o),s=scans.get(o),miss=[];for(let i=1;i<=q;i++)if(!s.volumes.has(i))miss.push(i);
+  const ok=!miss.length&&!s.duplicates.length&&!s.wrongVolumes.length&&!s.mismatch&&!s.invalid.length;
+  const rejected=rejectedReads.filter(r=>r.order===o).map(r=>r.code+' ('+r.reason+')').join(' | ');
+  const activeRejects=rejectedReads.filter(r=>r.order===o&&!r.resolved).map(r=>r.code+' ('+r.reason+')').join('; ');
+  const finalOk=ok&&!activeRejects;
+  const note=adjustmentLog.filter(a=>a.order===o).map(a=>'Volume ajustado de '+a.oldQty+' para '+a.newQty+' em '+a.time+'. Motivo: '+a.reason+(a.cancelled.length?'. Leituras canceladas: '+a.cancelled.join(', '):'')).join(' | ');
+  rows.push([o,q,s.volumes.size,miss.join(' '),[...s.volumes].sort((a,b)=>a-b).join(' '),s.duplicates.join(' '),activeRejects||s.wrongVolumes.join(' '),[...s.invalid].join(' '),finalOk?'CORRETO':'DIVERGÊNCIA',note]);
+ });
+ if(collectionData){rows.push([]);rows.push(['RESPONSÁVEL PELA COLETA',collectionData.collector]);rows.push(['DATA DA COLETA',collectionData.date]);rows.push(['FORNECEDOR',collectionData.supplier]);}
+ const csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ return csv;
+}
+function baixarCsv(csv){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='resultado_conferencia_volumes.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('csvBtn').onclick=()=>baixarCsv(buildCsv());
+
+resetGrid();
+const carga=$('carga').textContent.trim();
+if(carga){
+ const d=JSON.parse(carga);
+ document.querySelector('header p').textContent='Conferente · lista enviada em '+d.sentAt+'. Bipe o pedido e depois os volumes.';
+ $('cancelBtn').classList.add('hidden');$('newBtn').classList.add('hidden');
+ document.querySelector('#scanner h2').textContent='Bipagem';document.querySelector('#results h2').textContent='Resultado da conferência';
+ start(new Map(d.orders));
+ window.onbeforeunload=()=>finished?undefined:true;
+}
+</script>
+<script>const PAGINA="assistente";</script>
+<script src="config.js"></script>
+<script src="nuvem.js"></script>
+</body></html>
